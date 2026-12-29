@@ -40,6 +40,10 @@ const STAGES = Object.freeze({
     subtitle: "Stage 1 — Timber & Brass Aperture",
     apertureSpeed: 0.35,
     targetOpening: 0.65,
+    targets: [
+      { id: "owl", name: "Gilded Owl", targetOpening: 0.65, targetAngle: 0.4, openTol: 0.07, angleTol: 0.22 },
+      { id: "stag", name: "Harvest Stag", targetOpening: 0.42, targetAngle: 1.9, openTol: 0.07, angleTol: 0.22 }
+    ],
     hoppers: [
       { id: "barley", label: "Barley Chute", x: 320 },
       { id: "wheat", label: "Golden Wheat", x: 640 },
@@ -52,6 +56,10 @@ const STAGES = Object.freeze({
     subtitle: "Stage 2 — Deep Millwork",
     apertureSpeed: 0.55,
     targetOpening: 0.45,
+    targets: [
+      { id: "moth", name: "Millstone Moth", targetOpening: 0.45, targetAngle: 1.1, openTol: 0.06, angleTol: 0.18 },
+      { id: "serpent", name: "Wheat Serpent", targetOpening: 0.72, targetAngle: 2.7, openTol: 0.06, angleTol: 0.18 }
+    ],
     hoppers: [
       { id: "spelt", label: "Spelt Silo", x: 280 },
       { id: "oats", label: "Runic Oats", x: 520 },
@@ -73,6 +81,10 @@ function createInitialGameState() {
     apertureOpening: 0.35,
     desiredOpening: 0.35,
     apertureAligned: false,
+    currentTargetIndex: 0,
+    framingStatus: "partial",
+    captureProgress: 0,
+    allTargetsCaptured: false,
     isDraggingAperture: false,
     hoveredAperture: false,
     hoveredControlId: null,
@@ -93,6 +105,10 @@ function resetStageState(state) {
   state.apertureOpening = 0.35;
   state.desiredOpening = 0.35;
   state.apertureAligned = false;
+  state.currentTargetIndex = 0;
+  state.framingStatus = "partial";
+  state.captureProgress = 0;
+  state.allTargetsCaptured = false;
   state.isDraggingAperture = false;
 }
 
@@ -275,7 +291,32 @@ class GranaryScene {
 
     const smooth = Math.min(1, dt * 10);
     state.apertureOpening += (state.desiredOpening - state.apertureOpening) * smooth;
-    state.apertureAligned = Math.abs(state.apertureOpening - stage.targetOpening) <= 0.06;
+
+    const target = stage.targets[state.currentTargetIndex];
+    if (target && !state.allTargetsCaptured) {
+      const openDiff = Math.abs(state.apertureOpening - target.targetOpening);
+      const rawAngle = ((state.apertureAngle - target.targetAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      const angleDiff = Math.abs(rawAngle > Math.PI ? rawAngle - Math.PI * 2 : rawAngle);
+      const isFramed = openDiff <= target.openTol && angleDiff <= target.angleTol;
+
+      state.apertureAligned = isFramed;
+      if (isFramed) {
+        state.framingStatus = "framed";
+        state.captureProgress = Math.min(1, state.captureProgress + dt * 0.95);
+        if (state.captureProgress >= 1) {
+          if (state.currentTargetIndex + 1 < stage.targets.length) {
+            state.currentTargetIndex += 1;
+            state.captureProgress = 0;
+          } else {
+            state.allTargetsCaptured = true;
+            state.framingStatus = "captured";
+          }
+        }
+      } else {
+        state.framingStatus = state.apertureOpening < target.targetOpening - 0.15 ? "obscured" : "partial";
+        state.captureProgress = Math.max(0, state.captureProgress - dt * 0.6);
+      }
+    }
 
     for (const m of this.motes) {
       m.y -= m.speedY * dt;
@@ -295,8 +336,10 @@ class GranaryScene {
     this.drawTimberAndChutes(ctx, w, h, t);
     this.drawAugerHoppers(ctx, w, h, stage);
     this.drawMotes(ctx);
+    this.drawSilhouetteTarget(ctx, state, stage);
     this.drawAperture(ctx, state);
     this.drawHeader(ctx, w, stage);
+    this.drawTargetHUD(ctx, state, stage);
     this.drawControlsHUD(ctx, state);
     if (state.isPaused) {
       this.drawPauseOverlay(ctx, w, h);
@@ -437,6 +480,71 @@ class GranaryScene {
       ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+
+  drawSilhouetteTarget(ctx, state, stage) {
+    const target = stage.targets[state.currentTargetIndex];
+    if (!target) return;
+    const cx = CONFIG.APERTURE.centerX;
+    const cy = CONFIG.APERTURE.centerY;
+    const size = CONFIG.APERTURE.outerRadius * target.targetOpening * 0.48;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(target.targetAngle);
+
+    ctx.fillStyle = state.apertureAligned
+      ? "rgba(126, 232, 250, 0.75)"
+      : "rgba(229, 154, 60, 0.48)";
+    ctx.strokeStyle = CONFIG.PALETTE.wheat;
+    ctx.lineWidth = 1.5;
+
+    // Stylized fantasy emblem silhouette
+    ctx.beginPath();
+    ctx.moveTo(0, -size);
+    ctx.lineTo(size * 0.7, 0);
+    ctx.lineTo(0, size * 0.85);
+    ctx.lineTo(-size * 0.7, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  drawTargetHUD(ctx, state, stage) {
+    const target = stage.targets[state.currentTargetIndex];
+    if (!target) return;
+    ctx.save();
+    const x = 44;
+    const y = 122;
+    const w = 240;
+    const h = 96;
+
+    ctx.fillStyle = "rgba(20, 15, 10, 0.84)";
+    ctx.strokeStyle = state.apertureAligned ? "#7ee8fa" : CONFIG.PALETTE.brassDim;
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = CONFIG.PALETTE.wheat;
+    ctx.font = "600 13px Georgia, serif";
+    ctx.fillText(`Target ${state.currentTargetIndex + 1}/${stage.targets.length}: ${target.name}`, x + 12, y + 22);
+
+    ctx.fillStyle = CONFIG.PALETTE.mutedText;
+    ctx.font = "12px Georgia, serif";
+    ctx.fillText(
+      `Open: ${Math.round(target.targetOpening * 100)}%  |  Status: ${state.framingStatus.toUpperCase()}`,
+      x + 12,
+      y + 44
+    );
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.fillRect(x + 12, y + 60, w - 24, 12);
+    ctx.fillStyle = state.apertureAligned ? "#7ee8fa" : CONFIG.PALETTE.amber;
+    ctx.fillRect(x + 12, y + 60, (w - 24) * state.captureProgress, 12);
     ctx.restore();
   }
 
