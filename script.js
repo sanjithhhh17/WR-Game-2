@@ -64,6 +64,7 @@ const STAGES = Object.freeze({
 function createInitialGameState() {
   return {
     phase: "running",
+    isPaused: false,
     currentStageId: 1,
     elapsedTime: 0,
     deltaTime: 0,
@@ -73,6 +74,8 @@ function createInitialGameState() {
     desiredOpening: 0.35,
     apertureAligned: false,
     isDraggingAperture: false,
+    hoveredAperture: false,
+    hoveredControlId: null,
     pointer: {
       x: CONFIG.LOGICAL_WIDTH / 2,
       y: CONFIG.LOGICAL_HEIGHT / 2,
@@ -82,6 +85,23 @@ function createInitialGameState() {
     keys: Object.create(null)
   };
 }
+
+function resetStageState(state) {
+  state.phase = "running";
+  state.isPaused = false;
+  state.apertureAngle = 0;
+  state.apertureOpening = 0.35;
+  state.desiredOpening = 0.35;
+  state.apertureAligned = false;
+  state.isDraggingAperture = false;
+}
+
+const HUD_CONTROLS = Object.freeze([
+  { id: "close", label: "− Close", x: 420, y: 662, w: 96, h: 32 },
+  { id: "open", label: "+ Open", x: 526, y: 662, w: 96, h: 32 },
+  { id: "pause", label: "Pause (P)", x: 658, y: 662, w: 96, h: 32 },
+  { id: "restart", label: "Restart (R)", x: 764, y: 662, w: 108, h: 32 }
+]);
 
 class AssetLoader {
   constructor() {
@@ -140,6 +160,27 @@ class InputManager {
     };
   }
 
+  getHoveredControl(x, y) {
+    for (const ctrl of HUD_CONTROLS) {
+      if (x >= ctrl.x && x <= ctrl.x + ctrl.w && y >= ctrl.y && y <= ctrl.y + ctrl.h) {
+        return ctrl.id;
+      }
+    }
+    return null;
+  }
+
+  triggerControl(id) {
+    if (id === "close" && !this.state.isPaused) {
+      this.state.desiredOpening = Math.max(0.08, this.state.desiredOpening - 0.05);
+    } else if (id === "open" && !this.state.isPaused) {
+      this.state.desiredOpening = Math.min(1.0, this.state.desiredOpening + 0.05);
+    } else if (id === "pause") {
+      this.state.isPaused = !this.state.isPaused;
+    } else if (id === "restart") {
+      resetStageState(this.state);
+    }
+  }
+
   bindEvents() {
     this.canvas.addEventListener("pointermove", (e) => {
       const pos = this.toLogicalCoords(e.clientX, e.clientY);
@@ -147,8 +188,11 @@ class InputManager {
       this.state.pointer.y = pos.y;
       this.state.pointer.inside = true;
 
-      if (this.state.isDraggingAperture) {
-        const dist = Math.hypot(pos.x - CONFIG.APERTURE.centerX, pos.y - CONFIG.APERTURE.centerY);
+      this.state.hoveredControlId = this.getHoveredControl(pos.x, pos.y);
+      const dist = Math.hypot(pos.x - CONFIG.APERTURE.centerX, pos.y - CONFIG.APERTURE.centerY);
+      this.state.hoveredAperture = !this.state.hoveredControlId && dist <= CONFIG.APERTURE.outerRadius + 24;
+
+      if (this.state.isDraggingAperture && !this.state.isPaused) {
         const norm = Math.max(0.08, Math.min(1.0, dist / CONFIG.APERTURE.outerRadius));
         this.state.desiredOpening = norm;
       }
@@ -159,6 +203,14 @@ class InputManager {
       this.state.pointer.x = pos.x;
       this.state.pointer.y = pos.y;
       this.state.pointer.isDown = true;
+
+      const ctrlId = this.getHoveredControl(pos.x, pos.y);
+      if (ctrlId) {
+        this.triggerControl(ctrlId);
+        return;
+      }
+
+      if (this.state.isPaused) return;
 
       const dist = Math.hypot(pos.x - CONFIG.APERTURE.centerX, pos.y - CONFIG.APERTURE.centerY);
       if (dist <= CONFIG.APERTURE.outerRadius + 24) {
@@ -174,10 +226,17 @@ class InputManager {
 
     this.canvas.addEventListener("pointerleave", () => {
       this.state.pointer.inside = false;
+      this.state.hoveredAperture = false;
+      this.state.hoveredControlId = null;
     });
 
     window.addEventListener("keydown", (e) => {
       this.state.keys[e.code] = true;
+      if (e.code === "KeyP" || e.code === "Escape") {
+        this.state.isPaused = !this.state.isPaused;
+      } else if (e.code === "KeyR") {
+        resetStageState(this.state);
+      }
     });
 
     window.addEventListener("keyup", (e) => {
@@ -198,6 +257,7 @@ class GranaryScene {
   }
 
   update(dt, state) {
+    if (state.isPaused) return;
     const stage = STAGES[state.currentStageId];
 
     if (state.keys.ArrowUp || state.keys.KeyW) {
@@ -237,6 +297,10 @@ class GranaryScene {
     this.drawMotes(ctx);
     this.drawAperture(ctx, state);
     this.drawHeader(ctx, w, stage);
+    this.drawControlsHUD(ctx, state);
+    if (state.isPaused) {
+      this.drawPauseOverlay(ctx, w, h);
+    }
   }
 
   drawBackdrop(ctx, w, h) {
@@ -448,6 +512,42 @@ class GranaryScene {
     ctx.fillStyle = CONFIG.PALETTE.mutedText;
     ctx.font = "14px Georgia, serif";
     ctx.fillText(`${stage.name} — ${stage.subtitle}`, w / 2, 86);
+    ctx.restore();
+  }
+
+  drawControlsHUD(ctx, state) {
+    ctx.save();
+    for (const ctrl of HUD_CONTROLS) {
+      const hovered = state.hoveredControlId === ctrl.id;
+      ctx.fillStyle = hovered ? "rgba(214, 165, 92, 0.25)" : "rgba(24, 17, 11, 0.85)";
+      ctx.strokeStyle = hovered ? CONFIG.PALETTE.wheat : CONFIG.PALETTE.brassDim;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(ctrl.x, ctrl.y, ctrl.w, ctrl.h);
+      ctx.strokeRect(ctrl.x, ctrl.y, ctrl.w, ctrl.h);
+
+      ctx.fillStyle = CONFIG.PALETTE.wheat;
+      ctx.font = "13px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const label = ctrl.id === "pause" && state.isPaused ? "Resume (P)" : ctrl.label;
+      ctx.fillText(label, ctrl.x + ctrl.w / 2, ctrl.y + ctrl.h / 2);
+    }
+    ctx.restore();
+  }
+
+  drawPauseOverlay(ctx, w, h) {
+    ctx.save();
+    ctx.fillStyle = "rgba(12, 9, 6, 0.65)";
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = CONFIG.PALETTE.wheat;
+    ctx.font = "600 30px Georgia, serif";
+    ctx.fillText("Granary Paused", w / 2, h / 2 - 10);
+
+    ctx.fillStyle = CONFIG.PALETTE.mutedText;
+    ctx.font = "15px Georgia, serif";
+    ctx.fillText("Press P or Esc to resume • Press R to restart", w / 2, h / 2 + 22);
     ctx.restore();
   }
 }
