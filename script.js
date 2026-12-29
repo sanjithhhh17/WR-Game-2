@@ -336,6 +336,7 @@ class GranaryScene {
     this.drawTimberAndChutes(ctx, w, h, t);
     this.drawAugerHoppers(ctx, w, h, stage);
     this.drawMotes(ctx);
+    this.drawApertureLight(ctx, state);
     this.drawSilhouetteTarget(ctx, state, stage);
     this.drawAperture(ctx, state);
     this.drawHeader(ctx, w, stage);
@@ -480,6 +481,24 @@ class GranaryScene {
       ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+
+  drawApertureLight(ctx, state) {
+    const cx = CONFIG.APERTURE.centerX;
+    const cy = CONFIG.APERTURE.centerY;
+    const lightR = CONFIG.APERTURE.outerRadius * Math.max(0.2, state.apertureOpening) * 0.95;
+    const intensity = Math.min(0.45, 0.1 + state.apertureOpening * 0.35);
+
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, lightR);
+    grad.addColorStop(0, `rgba(255, 226, 165, ${intensity.toFixed(2)})`);
+    grad.addColorStop(0.7, `rgba(229, 154, 60, ${(intensity * 0.45).toFixed(2)})`);
+    grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, lightR, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
