@@ -278,6 +278,9 @@ class InputManager {
         this.state.isPaused = !this.state.isPaused;
       } else if (e.code === "KeyR") {
         resetStageState(this.state);
+      } else if (e.code === "KeyN" && this.state.phase === "won" && this.state.currentStageId === 1) {
+        this.state.currentStageId = 2;
+        resetStageState(this.state);
       }
     });
 
@@ -384,6 +387,7 @@ class GranaryScene {
           } else {
             state.allTargetsCaptured = true;
             state.framingStatus = "captured";
+            state.phase = "won";
           }
         }
       } else {
@@ -425,6 +429,8 @@ class GranaryScene {
       this.drawPauseOverlay(ctx, w, h);
     } else if (state.phase === "failed") {
       this.drawFailureOverlay(ctx, w, h);
+    } else if (state.phase === "won") {
+      this.drawWinOverlay(ctx, w, h, state);
     }
   }
 
@@ -863,6 +869,35 @@ class GranaryScene {
       isCritical ? "CRITICAL: Light fading!" : isWarn ? "Warning: Dusk deepening" : `Window: ${stage.lightDuration}s`,
       x + 12,
       y + 42
+    );
+    ctx.restore();
+  }
+
+  drawWinOverlay(ctx, w, h, state) {
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 18, 14, 0.78)";
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#7ee8fa";
+    ctx.font = "600 30px Georgia, serif";
+    const isFinale = state.currentStageId === 2;
+    ctx.fillText(
+      isFinale ? "Granary Aperture G0930 — Mastered!" : "Stage Complete!",
+      w / 2,
+      h / 2 - 20
+    );
+
+    ctx.fillStyle = CONFIG.PALETTE.wheat;
+    ctx.font = "15px Georgia, serif";
+    ctx.fillText(`Light Remaining: ${Math.ceil(state.lightRemaining)}s`, w / 2, h / 2 + 14);
+
+    ctx.fillStyle = CONFIG.PALETTE.mutedText;
+    ctx.font = "14px Georgia, serif";
+    ctx.fillText(
+      isFinale ? "Press R to replay Stage 2" : "Press N for Stage 2  •  Press R to replay",
+      w / 2,
+      h / 2 + 46
     );
     ctx.restore();
   }
