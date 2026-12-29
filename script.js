@@ -38,6 +38,7 @@ const STAGES = Object.freeze({
     id: 1,
     name: "Sunlit Threshing Hall",
     subtitle: "Stage 1 — Timber & Brass Aperture",
+    lightDuration: 80,
     apertureSpeed: 0.35,
     targetOpening: 0.65,
     targets: [
@@ -54,6 +55,7 @@ const STAGES = Object.freeze({
     id: 2,
     name: "Silo Vault of Gears",
     subtitle: "Stage 2 — Deep Millwork",
+    lightDuration: 65,
     apertureSpeed: 0.55,
     targetOpening: 0.45,
     targets: [
@@ -82,6 +84,8 @@ function createInitialGameState() {
     desiredOpening: 0.35,
     apertureAligned: false,
     focusSharpness: 0,
+    lightRemaining: STAGES[1].lightDuration,
+    failReason: null,
     currentTargetIndex: 0,
     framingStatus: "partial",
     captureProgress: 0,
@@ -106,6 +110,9 @@ function resetStageState(state) {
   state.apertureOpening = 0.35;
   state.desiredOpening = 0.35;
   state.apertureAligned = false;
+  state.focusSharpness = 0;
+  state.lightRemaining = STAGES[state.currentStageId].lightDuration;
+  state.failReason = null;
   state.currentTargetIndex = 0;
   state.framingStatus = "partial";
   state.captureProgress = 0;
@@ -274,8 +281,15 @@ class GranaryScene {
   }
 
   update(dt, state) {
-    if (state.isPaused) return;
+    if (state.isPaused || state.phase !== "running") return;
     const stage = STAGES[state.currentStageId];
+
+    state.lightRemaining = Math.max(0, state.lightRemaining - dt);
+    if (state.lightRemaining <= 0) {
+      state.phase = "failed";
+      state.failReason = "darkness";
+      return;
+    }
 
     if (state.keys.ArrowUp || state.keys.KeyW) {
       state.desiredOpening = Math.min(1.0, state.desiredOpening + 0.55 * dt);
@@ -345,9 +359,12 @@ class GranaryScene {
     this.drawAperture(ctx, state);
     this.drawHeader(ctx, w, stage);
     this.drawTargetHUD(ctx, state, stage);
+    this.drawLightHUD(ctx, w, state, stage);
     this.drawControlsHUD(ctx, state);
     if (state.isPaused) {
       this.drawPauseOverlay(ctx, w, h);
+    } else if (state.phase === "failed") {
+      this.drawFailureOverlay(ctx, w, h);
     }
   }
 
@@ -664,6 +681,55 @@ class GranaryScene {
       const label = ctrl.id === "pause" && state.isPaused ? "Resume (P)" : ctrl.label;
       ctx.fillText(label, ctrl.x + ctrl.w / 2, ctrl.y + ctrl.h / 2);
     }
+    ctx.restore();
+  }
+
+  drawLightHUD(ctx, w, state, stage) {
+    ctx.save();
+    const boxW = 220;
+    const boxH = 56;
+    const x = w - boxW - 44;
+    const y = 122;
+    const secs = Math.ceil(state.lightRemaining);
+    const mins = Math.floor(secs / 60);
+    const rem = String(secs % 60).padStart(2, "0");
+    const isCritical = secs <= 10;
+    const isWarn = secs <= 25;
+
+    ctx.fillStyle = "rgba(20, 15, 10, 0.84)";
+    ctx.strokeStyle = isCritical ? "#e06d53" : isWarn ? "#e59a3c" : CONFIG.PALETTE.brassDim;
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(x, y, boxW, boxH);
+    ctx.strokeRect(x, y, boxW, boxH);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = isCritical ? "#f29e74" : isWarn ? "#f0c97a" : CONFIG.PALETTE.wheat;
+    ctx.font = "600 13px Georgia, serif";
+    ctx.fillText(`Fading Light: ${mins}:${rem}`, x + 12, y + 22);
+
+    ctx.fillStyle = CONFIG.PALETTE.mutedText;
+    ctx.font = "11px Georgia, serif";
+    ctx.fillText(
+      isCritical ? "CRITICAL: Light fading!" : isWarn ? "Warning: Dusk deepening" : `Window: ${stage.lightDuration}s`,
+      x + 12,
+      y + 42
+    );
+    ctx.restore();
+  }
+
+  drawFailureOverlay(ctx, w, h) {
+    ctx.save();
+    ctx.fillStyle = "rgba(16, 8, 6, 0.74)";
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f29e74";
+    ctx.font = "600 30px Georgia, serif";
+    ctx.fillText("Light Has Faded", w / 2, h / 2 - 10);
+
+    ctx.fillStyle = CONFIG.PALETTE.wheat;
+    ctx.font = "15px Georgia, serif";
+    ctx.fillText("The granary fell into darkness before capture • Press R to restart", w / 2, h / 2 + 22);
     ctx.restore();
   }
 
