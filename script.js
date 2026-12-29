@@ -10,13 +10,18 @@ const CONFIG = Object.freeze({
   LOGICAL_HEIGHT: 720,
   MAX_DT: 0.05,
   PALETTE: Object.freeze({
-    bgTop: "#17110b",
-    bgBottom: "#261c12",
+    bgTop: "#140f0a",
+    bgMid: "#221810",
+    bgBottom: "#2e2116",
     stoneFrame: "#3d3024",
+    timber: "#4a3523",
+    timberDark: "#2d1f14",
     brass: "#d6a55c",
+    brassDark: "#876533",
     brassDim: "rgba(214, 165, 92, 0.35)",
     wheat: "#f2e6cf",
     amber: "#e59a3c",
+    lanternGlow: "rgba(240, 175, 85, 0.18)",
     mutedText: "#b5a48b",
     glow: "rgba(229, 154, 60, 0.22)"
   }),
@@ -166,18 +171,38 @@ class InputManager {
 }
 
 class GranaryScene {
+  constructor() {
+    this.motes = Array.from({ length: 28 }, (_, i) => ({
+      x: (i * 197) % CONFIG.LOGICAL_WIDTH,
+      y: (i * 113) % CONFIG.LOGICAL_HEIGHT,
+      radius: 1.1 + (i % 3) * 0.6,
+      speedY: 6 + (i % 5) * 2.5,
+      phase: i * 0.8
+    }));
+  }
+
   update(dt, state) {
     const stage = STAGES[state.currentStageId];
     state.apertureAngle += stage.apertureSpeed * dt;
+
+    for (const m of this.motes) {
+      m.y -= m.speedY * dt;
+      m.x += Math.sin(state.elapsedTime * 0.7 + m.phase) * 7 * dt;
+      if (m.y < -10) m.y = CONFIG.LOGICAL_HEIGHT + 10;
+    }
   }
 
   render(ctx, state) {
     const w = CONFIG.LOGICAL_WIDTH;
     const h = CONFIG.LOGICAL_HEIGHT;
     const stage = STAGES[state.currentStageId];
+    const t = state.elapsedTime;
 
     this.drawBackdrop(ctx, w, h);
-    this.drawStoneArches(ctx, w, h);
+    this.drawSiloSilhouettes(ctx, w, h);
+    this.drawTimberAndChutes(ctx, w, h, t);
+    this.drawAugerHoppers(ctx, w, h, stage);
+    this.drawMotes(ctx);
     this.drawAperture(ctx, state);
     this.drawHeader(ctx, w, stage);
   }
@@ -185,9 +210,23 @@ class GranaryScene {
   drawBackdrop(ctx, w, h) {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, CONFIG.PALETTE.bgTop);
+    grad.addColorStop(0.55, CONFIG.PALETTE.bgMid);
     grad.addColorStop(1, CONFIG.PALETTE.bgBottom);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
+
+    // Warm sunbeam shaft from upper granary window
+    const beam = ctx.createLinearGradient(w * 0.25, 40, w * 0.55, h * 0.85);
+    beam.addColorStop(0, "rgba(240, 185, 105, 0.09)");
+    beam.addColorStop(1, "rgba(240, 185, 105, 0)");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.18, 40);
+    ctx.lineTo(w * 0.36, 40);
+    ctx.lineTo(w * 0.62, h - 40);
+    ctx.lineTo(w * 0.36, h - 40);
+    ctx.closePath();
+    ctx.fill();
 
     const radial = ctx.createRadialGradient(
       CONFIG.APERTURE.centerX,
@@ -203,8 +242,28 @@ class GranaryScene {
     ctx.fillRect(0, 0, w, h);
   }
 
-  drawStoneArches(ctx, w, h) {
+  drawSiloSilhouettes(ctx, w, h) {
     ctx.save();
+    ctx.fillStyle = "rgba(24, 17, 11, 0.72)";
+    // Left and right distant terraced silos
+    const silos = [
+      { x: 52, y: 180, width: 110, height: h - 220 },
+      { x: 170, y: 240, width: 84, height: h - 280 },
+      { x: w - 162, y: 180, width: 110, height: h - 220 },
+      { x: w - 254, y: 240, width: 84, height: h - 280 }
+    ];
+    for (const s of silos) {
+      ctx.fillRect(s.x, s.y, s.width, s.height);
+      ctx.beginPath();
+      ctx.arc(s.x + s.width / 2, s.y, s.width / 2, Math.PI, 0);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawTimberAndChutes(ctx, w, h, t) {
+    ctx.save();
+    // Outer stone & brass frame
     ctx.strokeStyle = CONFIG.PALETTE.stoneFrame;
     ctx.lineWidth = 3;
     ctx.strokeRect(24, 24, w - 48, h - 48);
@@ -214,6 +273,74 @@ class GranaryScene {
     ctx.beginPath();
     ctx.arc(w / 2, 180, w * 0.42, Math.PI, 0);
     ctx.stroke();
+
+    // Wooden terraced platforms
+    ctx.fillStyle = CONFIG.PALETTE.timberDark;
+    ctx.strokeStyle = CONFIG.PALETTE.timber;
+    ctx.lineWidth = 2;
+    ctx.fillRect(36, h - 76, w - 72, 34);
+    ctx.strokeRect(36, h - 76, w - 72, 34);
+
+    // Side grain chutes
+    ctx.beginPath();
+    ctx.moveTo(48, 220);
+    ctx.lineTo(165, 340);
+    ctx.lineTo(165, 365);
+    ctx.lineTo(48, 245);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(w - 48, 220);
+    ctx.lineTo(w - 165, 340);
+    ctx.lineTo(w - 165, 365);
+    ctx.lineTo(w - 48, 245);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Atmospheric lantern sconces
+    const pulse = 0.85 + 0.15 * Math.sin(t * 2.2);
+    for (const lx of [120, w - 120]) {
+      const ly = 210;
+      const g = ctx.createRadialGradient(lx, ly, 4, lx, ly, 90 * pulse);
+      g.addColorStop(0, CONFIG.PALETTE.lanternGlow);
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(lx - 95, ly - 95, 190, 190);
+    }
+    ctx.restore();
+  }
+
+  drawAugerHoppers(ctx, w, h, stage) {
+    ctx.save();
+    stage.hoppers.forEach((hopper) => {
+      const hx = hopper.x;
+      const hy = h - 76;
+      ctx.fillStyle = CONFIG.PALETTE.timber;
+      ctx.strokeStyle = CONFIG.PALETTE.brassDark;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(hx - 26, hy - 34);
+      ctx.lineTo(hx + 26, hy - 34);
+      ctx.lineTo(hx + 14, hy);
+      ctx.lineTo(hx - 14, hy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  drawMotes(ctx) {
+    ctx.save();
+    ctx.fillStyle = "rgba(242, 230, 207, 0.35)";
+    for (const m of this.motes) {
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
