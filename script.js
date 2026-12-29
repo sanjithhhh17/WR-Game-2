@@ -41,6 +41,7 @@ const STAGES = Object.freeze({
     lightDuration: 80,
     apertureSpeed: 0.35,
     barrier: { enabled: false, cyclePeriod: 0, activeDuration: 0 },
+    amberBarrier: { enabled: false, cyclePeriod: 0, activeDuration: 0 },
     targetOpening: 0.65,
     targets: [
       { id: "owl", name: "Gilded Owl", targetOpening: 0.65, targetAngle: 0.4, openTol: 0.07, angleTol: 0.22 },
@@ -59,6 +60,7 @@ const STAGES = Object.freeze({
     lightDuration: 65,
     apertureSpeed: 0.55,
     barrier: { enabled: true, cyclePeriod: 6.0, activeDuration: 2.2 },
+    amberBarrier: { enabled: true, cyclePeriod: 8.0, activeDuration: 2.8 },
     targetOpening: 0.45,
     targets: [
       { id: "moth", name: "Millstone Moth", targetOpening: 0.45, targetAngle: 1.1, openTol: 0.06, angleTol: 0.18 },
@@ -90,6 +92,8 @@ function createInitialGameState() {
     failReason: null,
     barrierState: "clear",
     barrierTimer: 0,
+    amberState: "clear",
+    amberTimer: 0,
     currentTargetIndex: 0,
     framingStatus: "partial",
     captureProgress: 0,
@@ -119,6 +123,8 @@ function resetStageState(state) {
   state.failReason = null;
   state.barrierState = "clear";
   state.barrierTimer = 0;
+  state.amberState = "clear";
+  state.amberTimer = 0;
   state.currentTargetIndex = 0;
   state.framingStatus = "partial";
   state.captureProgress = 0;
@@ -328,6 +334,16 @@ class GranaryScene {
       state.barrierState = "clear";
     }
 
+    if (stage.amberBarrier.enabled) {
+      state.amberTimer = (state.amberTimer + dt) % stage.amberBarrier.cyclePeriod;
+      const warnStart = stage.amberBarrier.cyclePeriod - stage.amberBarrier.activeDuration - 0.9;
+      const activeStart = stage.amberBarrier.cyclePeriod - stage.amberBarrier.activeDuration;
+      state.amberState =
+        state.amberTimer >= activeStart ? "active" : state.amberTimer >= warnStart ? "warning" : "clear";
+    } else {
+      state.amberState = "clear";
+    }
+
     const target = stage.targets[state.currentTargetIndex];
     if (target && !state.allTargetsCaptured) {
       const openDiff = Math.abs(state.apertureOpening - target.targetOpening);
@@ -340,8 +356,9 @@ class GranaryScene {
 
       state.apertureAligned = isFramed;
       if (isFramed && state.focusSharpness >= 85 && state.barrierState !== "active") {
+        const amberRate = state.amberState === "active" ? 0.5 : 0.95;
         state.framingStatus = "framed";
-        state.captureProgress = Math.min(1, state.captureProgress + dt * 0.95);
+        state.captureProgress = Math.min(1, state.captureProgress + dt * amberRate);
         if (state.captureProgress >= 1) {
           if (state.currentTargetIndex + 1 < stage.targets.length) {
             state.currentTargetIndex += 1;
@@ -379,6 +396,7 @@ class GranaryScene {
     this.drawSilhouetteTarget(ctx, state, stage);
     this.drawAperture(ctx, state);
     this.drawRedBarrier(ctx, state);
+    this.drawAmberBarrier(ctx, state);
     this.drawHeader(ctx, w, stage);
     this.drawTargetHUD(ctx, state, stage);
     this.drawLightHUD(ctx, w, state, stage);
@@ -704,6 +722,24 @@ class GranaryScene {
       const label = ctrl.id === "pause" && state.isPaused ? "Resume (P)" : ctrl.label;
       ctx.fillText(label, ctrl.x + ctrl.w / 2, ctrl.y + ctrl.h / 2);
     }
+    ctx.restore();
+  }
+
+  drawAmberBarrier(ctx, state) {
+    if (state.amberState === "clear") return;
+    const cx = CONFIG.APERTURE.centerX;
+    const cy = CONFIG.APERTURE.centerY;
+    const r = CONFIG.APERTURE.outerRadius + 16;
+    const isActive = state.amberState === "active";
+
+    ctx.save();
+    ctx.strokeStyle = isActive ? "rgba(229, 154, 60, 0.85)" : "rgba(229, 154, 60, 0.45)";
+    ctx.lineWidth = isActive ? 5 : 2;
+    if (!isActive) ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx, cy + r);
+    ctx.stroke();
     ctx.restore();
   }
 
