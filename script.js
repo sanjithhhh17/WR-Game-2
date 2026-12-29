@@ -139,11 +139,51 @@ function resetStageState(state) {
 }
 
 const HUD_CONTROLS = Object.freeze([
-  { id: "close", label: "− Close", x: 420, y: 662, w: 96, h: 32 },
-  { id: "open", label: "+ Open", x: 526, y: 662, w: 96, h: 32 },
-  { id: "pause", label: "Pause (P)", x: 658, y: 662, w: 96, h: 32 },
-  { id: "restart", label: "Restart (R)", x: 764, y: 662, w: 108, h: 32 }
+  { id: "close", label: "− Close", x: 370, y: 662, w: 96, h: 32 },
+  { id: "open", label: "+ Open", x: 474, y: 662, w: 96, h: 32 },
+  { id: "pause", label: "Pause (P)", x: 598, y: 662, w: 96, h: 32 },
+  { id: "restart", label: "Restart (R)", x: 702, y: 662, w: 108, h: 32 },
+  { id: "mute", label: "Mute (M)", x: 818, y: 662, w: 88, h: 32 }
 ]);
+
+class SoundManager {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.volume = 0.3;
+  }
+
+  init() {
+    if (this.ctx) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) this.ctx = new AudioCtx();
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+  }
+
+  playTone(freq, duration = 0.12, type = "triangle", gainVal = 0.12) {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(gainVal * this.volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    } catch (_) {
+      // Graceful fallback when audio is disabled
+    }
+  }
+}
 
 class AssetLoader {
   constructor() {
@@ -186,9 +226,10 @@ class AssetLoader {
 }
 
 class InputManager {
-  constructor(canvas, state) {
+  constructor(canvas, state, sound) {
     this.canvas = canvas;
     this.state = state;
+    this.sound = sound;
     this.bindEvents();
   }
 
@@ -220,6 +261,8 @@ class InputManager {
       this.state.isPaused = !this.state.isPaused;
     } else if (id === "restart") {
       resetStageState(this.state);
+    } else if (id === "mute" && this.sound) {
+      this.sound.toggleMute();
     }
   }
 
@@ -940,8 +983,9 @@ class Game {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.state = createInitialGameState();
+    this.sound = new SoundManager();
     this.assets = new AssetLoader();
-    this.input = new InputManager(canvas, this.state);
+    this.input = new InputManager(canvas, this.state, this.sound);
     this.scene = new GranaryScene();
     this.lastTimestamp = 0;
     this.rafId = 0;
