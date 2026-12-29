@@ -81,6 +81,7 @@ function createInitialGameState() {
     apertureOpening: 0.35,
     desiredOpening: 0.35,
     apertureAligned: false,
+    focusSharpness: 0,
     currentTargetIndex: 0,
     framingStatus: "partial",
     captureProgress: 0,
@@ -298,9 +299,12 @@ class GranaryScene {
       const rawAngle = ((state.apertureAngle - target.targetAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
       const angleDiff = Math.abs(rawAngle > Math.PI ? rawAngle - Math.PI * 2 : rawAngle);
       const isFramed = openDiff <= target.openTol && angleDiff <= target.angleTol;
+      const openScore = Math.max(0, 1 - openDiff / 0.35);
+      const angleScore = Math.max(0, 1 - angleDiff / 1.2);
+      state.focusSharpness = Math.round(((openScore + angleScore) * 0.5) * 100);
 
       state.apertureAligned = isFramed;
-      if (isFramed) {
+      if (isFramed && state.focusSharpness >= 85) {
         state.framingStatus = "framed";
         state.captureProgress = Math.min(1, state.captureProgress + dt * 0.95);
         if (state.captureProgress >= 1) {
@@ -554,8 +558,9 @@ class GranaryScene {
 
     ctx.fillStyle = CONFIG.PALETTE.mutedText;
     ctx.font = "12px Georgia, serif";
+    const focusLabel = state.focusSharpness >= 85 ? "FOCUSED" : state.focusSharpness >= 45 ? "PARTIAL" : "BLURRED";
     ctx.fillText(
-      `Open: ${Math.round(target.targetOpening * 100)}%  |  Status: ${state.framingStatus.toUpperCase()}`,
+      `Sharpness: ${state.focusSharpness}% (${focusLabel})`,
       x + 12,
       y + 44
     );
