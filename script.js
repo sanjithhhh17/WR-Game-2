@@ -40,6 +40,7 @@ const STAGES = Object.freeze({
     subtitle: "Stage 1 — Timber & Brass Aperture",
     lightDuration: 80,
     apertureSpeed: 0.35,
+    barrier: { enabled: false, cyclePeriod: 0, activeDuration: 0 },
     targetOpening: 0.65,
     targets: [
       { id: "owl", name: "Gilded Owl", targetOpening: 0.65, targetAngle: 0.4, openTol: 0.07, angleTol: 0.22 },
@@ -57,6 +58,7 @@ const STAGES = Object.freeze({
     subtitle: "Stage 2 — Deep Millwork",
     lightDuration: 65,
     apertureSpeed: 0.55,
+    barrier: { enabled: true, cyclePeriod: 6.0, activeDuration: 2.2 },
     targetOpening: 0.45,
     targets: [
       { id: "moth", name: "Millstone Moth", targetOpening: 0.45, targetAngle: 1.1, openTol: 0.06, angleTol: 0.18 },
@@ -86,6 +88,8 @@ function createInitialGameState() {
     focusSharpness: 0,
     lightRemaining: STAGES[1].lightDuration,
     failReason: null,
+    barrierState: "clear",
+    barrierTimer: 0,
     currentTargetIndex: 0,
     framingStatus: "partial",
     captureProgress: 0,
@@ -113,6 +117,8 @@ function resetStageState(state) {
   state.focusSharpness = 0;
   state.lightRemaining = STAGES[state.currentStageId].lightDuration;
   state.failReason = null;
+  state.barrierState = "clear";
+  state.barrierTimer = 0;
   state.currentTargetIndex = 0;
   state.framingStatus = "partial";
   state.captureProgress = 0;
@@ -307,6 +313,21 @@ class GranaryScene {
     const smooth = Math.min(1, dt * 10);
     state.apertureOpening += (state.desiredOpening - state.apertureOpening) * smooth;
 
+    if (stage.barrier.enabled) {
+      state.barrierTimer = (state.barrierTimer + dt) % stage.barrier.cyclePeriod;
+      const warnStart = stage.barrier.cyclePeriod - stage.barrier.activeDuration - 0.9;
+      const activeStart = stage.barrier.cyclePeriod - stage.barrier.activeDuration;
+      if (state.barrierTimer >= activeStart) {
+        state.barrierState = "active";
+      } else if (state.barrierTimer >= warnStart) {
+        state.barrierState = "warning";
+      } else {
+        state.barrierState = "clear";
+      }
+    } else {
+      state.barrierState = "clear";
+    }
+
     const target = stage.targets[state.currentTargetIndex];
     if (target && !state.allTargetsCaptured) {
       const openDiff = Math.abs(state.apertureOpening - target.targetOpening);
@@ -318,7 +339,7 @@ class GranaryScene {
       state.focusSharpness = Math.round(((openScore + angleScore) * 0.5) * 100);
 
       state.apertureAligned = isFramed;
-      if (isFramed && state.focusSharpness >= 85) {
+      if (isFramed && state.focusSharpness >= 85 && state.barrierState !== "active") {
         state.framingStatus = "framed";
         state.captureProgress = Math.min(1, state.captureProgress + dt * 0.95);
         if (state.captureProgress >= 1) {
@@ -357,9 +378,11 @@ class GranaryScene {
     this.drawApertureLight(ctx, state);
     this.drawSilhouetteTarget(ctx, state, stage);
     this.drawAperture(ctx, state);
+    this.drawRedBarrier(ctx, state);
     this.drawHeader(ctx, w, stage);
     this.drawTargetHUD(ctx, state, stage);
     this.drawLightHUD(ctx, w, state, stage);
+    this.drawBarrierHUD(ctx, state, stage);
     this.drawControlsHUD(ctx, state);
     if (state.isPaused) {
       this.drawPauseOverlay(ctx, w, h);
@@ -681,6 +704,53 @@ class GranaryScene {
       const label = ctrl.id === "pause" && state.isPaused ? "Resume (P)" : ctrl.label;
       ctx.fillText(label, ctrl.x + ctrl.w / 2, ctrl.y + ctrl.h / 2);
     }
+    ctx.restore();
+  }
+
+  drawRedBarrier(ctx, state) {
+    if (state.barrierState === "clear") return;
+    const cx = CONFIG.APERTURE.centerX;
+    const cy = CONFIG.APERTURE.centerY;
+    const r = CONFIG.APERTURE.outerRadius + 16;
+    const isActive = state.barrierState === "active";
+
+    ctx.save();
+    ctx.strokeStyle = isActive ? "rgba(235, 68, 68, 0.88)" : "rgba(235, 130, 68, 0.55)";
+    ctx.lineWidth = isActive ? 6 : 2.5;
+    if (!isActive) ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(cx - r, cy);
+    ctx.lineTo(cx + r, cy);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawBarrierHUD(ctx, state, stage) {
+    ctx.save();
+    const x = 44;
+    const y = 228;
+    const w = 240;
+    const h = 44;
+    const isActive = state.barrierState === "active";
+    const isWarn = state.barrierState === "warning";
+
+    ctx.fillStyle = "rgba(20, 15, 10, 0.84)";
+    ctx.strokeStyle = isActive ? "#eb4444" : isWarn ? "#eb8244" : CONFIG.PALETTE.brassDim;
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = isActive ? "#ff7b7b" : isWarn ? "#f0a868" : CONFIG.PALETTE.wheat;
+    ctx.font = "600 12px Georgia, serif";
+    const label = !stage.barrier.enabled
+      ? "Red Barrier: INACTIVE"
+      : isActive
+        ? "RED BARRIER: ACTIVE (BLOCKED)"
+        : isWarn
+          ? "Red Barrier: WARNING"
+          : "Red Barrier: CLEAR";
+    ctx.fillText(label, x + 12, y + 26);
     ctx.restore();
   }
 
