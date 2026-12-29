@@ -69,10 +69,10 @@ const STAGES = Object.freeze({
       { id: "serpent", name: "Wheat Serpent", targetOpening: 0.72, targetAngle: 2.7, openTol: 0.06, angleTol: 0.18 }
     ],
     hoppers: [
-      { id: "spelt", label: "Spelt Silo", x: 280 },
-      { id: "oats", label: "Runic Oats", x: 520 },
-      { id: "millet", label: "Amber Millet", x: 760 },
-      { id: "flax", label: "Flax Seed", x: 1000 }
+      { id: "spelt", label: "Spelt Silo", x: 280, clogged: true },
+      { id: "oats", label: "Runic Oats", x: 520, clogged: false },
+      { id: "millet", label: "Amber Millet", x: 760, clogged: false },
+      { id: "flax", label: "Flax Seed", x: 1000, clogged: true }
     ]
   })
 });
@@ -539,9 +539,9 @@ class GranaryScene {
     stage.hoppers.forEach((hopper) => {
       const hx = hopper.x;
       const hy = h - 76;
-      ctx.fillStyle = CONFIG.PALETTE.timber;
-      ctx.strokeStyle = CONFIG.PALETTE.brassDark;
-      ctx.lineWidth = 1.5;
+      ctx.fillStyle = hopper.clogged ? "#4a221c" : CONFIG.PALETTE.timber;
+      ctx.strokeStyle = hopper.clogged ? "#eb4444" : CONFIG.PALETTE.brassDark;
+      ctx.lineWidth = hopper.clogged ? 2.2 : 1.5;
       ctx.beginPath();
       ctx.moveTo(hx - 26, hy - 34);
       ctx.lineTo(hx + 26, hy - 34);
@@ -550,6 +550,13 @@ class GranaryScene {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+
+      if (hopper.clogged) {
+        ctx.fillStyle = "#ff7b7b";
+        ctx.font = "600 10px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillText("CLOGGED", hx, hy - 40);
+      }
     });
     ctx.restore();
   }
