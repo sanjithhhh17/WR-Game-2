@@ -34,3 +34,93 @@ body {
   background-color: #1a140d;
   cursor: crosshair;
 }
+
+#ui-overlay {
+  position: fixed;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(14, 10, 6, 0.74);
+  backdrop-filter: blur(4px);
+  z-index: 10;
+}
+
+#ui-overlay.visible {
+  display: flex;
+}
+
+.panel {
+  width: min(480px, 90vw);
+  padding: 28px 32px;
+  background: rgba(26, 19, 12, 0.95);
+  border: 1px solid rgba(214, 165, 92, 0.45);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+  text-align: center;
+}
+
+.panel.hidden {
+  display: none;
+}
+
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d6a55c;
+  margin-bottom: 8px;
+}
+
+.panel h1,
+.panel h2 {
+  font-size: 26px;
+  color: #f2e6cf;
+  margin-bottom: 12px;
+}
+
+.subtitle {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #b5a48b;
+  margin-bottom: 22px;
+}
+
+.guide-list {
+  text-align: left;
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #e6d8be;
+  margin-bottom: 22px;
+}
+
+.guide-list code {
+  color: #7ee8fa;
+  font-family: monospace;
+}
+
+.btn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn {
+  padding: 11px 16px;
+  font-family: Georgia, serif;
+  font-size: 14px;
+  color: #f2e6cf;
+  background: rgba(46, 33, 22, 0.9);
+  border: 1px solid rgba(214, 165, 92, 0.4);
+  cursor: pointer;
+}
+
+.btn:hover {
+  background: rgba(74, 53, 35, 0.95);
+  border-color: #f2e6cf;
+}
+
+.btn.primary {
+  border-color: #d6a55c;
+  background: rgba(68, 48, 28, 0.95);
+}

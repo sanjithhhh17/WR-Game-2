@@ -79,7 +79,7 @@ const STAGES = Object.freeze({
 
 function createInitialGameState() {
   return {
-    phase: "running",
+    phase: "menu",
     isPaused: false,
     currentStageId: 1,
     elapsedTime: 0,
@@ -976,6 +976,7 @@ class Game {
 
     await this.assets.loadAll();
     this.state.assetsLoaded = true;
+    this.bindMenuUI();
 
     this.lastTimestamp = performance.now();
     const tick = (now) => {
@@ -989,6 +990,33 @@ class Game {
     };
 
     this.rafId = requestAnimationFrame(tick);
+  }
+
+  bindMenuUI() {
+    const overlay = document.getElementById("ui-overlay");
+    const menuPanel = document.getElementById("menu-panel");
+    const stagePanel = document.getElementById("stage-panel");
+    const guidePanel = document.getElementById("guide-panel");
+    if (!overlay) return;
+
+    const showPanel = (panel) => {
+      [menuPanel, stagePanel, guidePanel].forEach((p) => p && p.classList.add("hidden"));
+      if (panel) panel.classList.remove("hidden");
+    };
+
+    const startStage = (id) => {
+      this.state.currentStageId = id;
+      resetStageState(this.state);
+      overlay.classList.remove("visible");
+    };
+
+    document.getElementById("btn-play")?.addEventListener("click", () => startStage(1));
+    document.getElementById("btn-stages")?.addEventListener("click", () => showPanel(stagePanel));
+    document.getElementById("btn-guide")?.addEventListener("click", () => showPanel(guidePanel));
+    document.getElementById("btn-stg-1")?.addEventListener("click", () => startStage(1));
+    document.getElementById("btn-stg-2")?.addEventListener("click", () => startStage(2));
+    document.getElementById("btn-stg-back")?.addEventListener("click", () => showPanel(menuPanel));
+    document.getElementById("btn-guide-back")?.addEventListener("click", () => showPanel(menuPanel));
   }
 
   update(dt) {

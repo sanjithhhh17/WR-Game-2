@@ -9,6 +9,40 @@
 <body>
   <main id="game-shell" aria-label="Granary Aperture G0930">
     <canvas id="game-canvas" width="1280" height="720"></canvas>
+    <div id="ui-overlay" class="visible">
+      <section id="menu-panel" class="panel">
+        <p class="eyebrow">Fantasy Granary Puzzle</p>
+        <h1>Granary Aperture G0930</h1>
+        <p class="subtitle">Frame the silhouette targets through the brass iris before the granary light fades.</p>
+        <div class="btn-group">
+          <button id="btn-play" class="btn primary" type="button">Begin Stage 1</button>
+          <button id="btn-stages" class="btn" type="button">Select Stage</button>
+          <button id="btn-guide" class="btn" type="button">Instructions</button>
+        </div>
+      </section>
+
+      <section id="stage-panel" class="panel hidden">
+        <h2>Select Stage</h2>
+        <div class="btn-group">
+          <button id="btn-stg-1" class="btn primary" type="button">Stage 1 — Sunlit Threshing Hall (80s)</button>
+          <button id="btn-stg-2" class="btn" type="button">Stage 2 — Silo Vault of Gears (65s)</button>
+          <button id="btn-stg-back" class="btn" type="button">Back</button>
+        </div>
+      </section>
+
+      <section id="guide-panel" class="panel hidden">
+        <h2>Instructions</h2>
+        <ul class="guide-list">
+          <li><strong>Open / Close Iris:</strong> Drag radially or press <code>W</code> / <code>S</code> (<code>↑</code> / <code>↓</code>)</li>
+          <li><strong>Rotate Iris:</strong> Press <code>A</code> / <code>D</code> (<code>←</code> / <code>→</code>)</li>
+          <li><strong>Capture Target:</strong> Match opening &amp; angle until Sharpness &ge; 85%</li>
+          <li><strong>Controls:</strong> <code>P</code> pause • <code>R</code> restart • <code>N</code> next stage</li>
+        </ul>
+        <div class="btn-group">
+          <button id="btn-guide-back" class="btn primary" type="button">Back</button>
+        </div>
+      </section>
+    </div>
   </main>
   <script src="script.js"></script>
 </body>
