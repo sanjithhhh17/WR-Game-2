@@ -817,12 +817,12 @@ class GranaryScene {
     ctx.fillStyle = isActive ? "#ff7b7b" : isWarn ? "#f0a868" : CONFIG.PALETTE.wheat;
     ctx.font = "600 12px Georgia, serif";
     const label = !stage.barrier.enabled
-      ? "Red Barrier: INACTIVE"
-      : isActive
-        ? "RED BARRIER: ACTIVE (BLOCKED)"
-        : isWarn
-          ? "Red Barrier: WARNING"
-          : "Red Barrier: CLEAR";
+      ? "Barriers: INACTIVE"
+      : state.barrierState !== "clear"
+        ? `RED: ${state.barrierState.toUpperCase()} (Next: Cyan)`
+        : state.amberState !== "clear"
+          ? `AMBER: ${state.amberState.toUpperCase()} (Next: Red)`
+          : `CYAN: ${state.cyanState.toUpperCase()} (Next: Amber)`;
     ctx.fillText(label, x + 12, y + 26);
     ctx.restore();
   }
