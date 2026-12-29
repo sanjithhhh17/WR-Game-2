@@ -69,7 +69,10 @@ function createInitialGameState() {
     deltaTime: 0,
     assetsLoaded: false,
     apertureAngle: 0,
-    apertureOpening: 0.5,
+    apertureOpening: 0.35,
+    desiredOpening: 0.35,
+    apertureAligned: false,
+    isDraggingAperture: false,
     pointer: {
       x: CONFIG.LOGICAL_WIDTH / 2,
       y: CONFIG.LOGICAL_HEIGHT / 2,
@@ -143,6 +146,12 @@ class InputManager {
       this.state.pointer.x = pos.x;
       this.state.pointer.y = pos.y;
       this.state.pointer.inside = true;
+
+      if (this.state.isDraggingAperture) {
+        const dist = Math.hypot(pos.x - CONFIG.APERTURE.centerX, pos.y - CONFIG.APERTURE.centerY);
+        const norm = Math.max(0.08, Math.min(1.0, dist / CONFIG.APERTURE.outerRadius));
+        this.state.desiredOpening = norm;
+      }
     });
 
     this.canvas.addEventListener("pointerdown", (e) => {
@@ -150,10 +159,17 @@ class InputManager {
       this.state.pointer.x = pos.x;
       this.state.pointer.y = pos.y;
       this.state.pointer.isDown = true;
+
+      const dist = Math.hypot(pos.x - CONFIG.APERTURE.centerX, pos.y - CONFIG.APERTURE.centerY);
+      if (dist <= CONFIG.APERTURE.outerRadius + 24) {
+        this.state.isDraggingAperture = true;
+        this.state.desiredOpening = Math.max(0.08, Math.min(1.0, dist / CONFIG.APERTURE.outerRadius));
+      }
     });
 
     window.addEventListener("pointerup", () => {
       this.state.pointer.isDown = false;
+      this.state.isDraggingAperture = false;
     });
 
     this.canvas.addEventListener("pointerleave", () => {
@@ -183,7 +199,23 @@ class GranaryScene {
 
   update(dt, state) {
     const stage = STAGES[state.currentStageId];
-    state.apertureAngle += stage.apertureSpeed * dt;
+
+    if (state.keys.ArrowUp || state.keys.KeyW) {
+      state.desiredOpening = Math.min(1.0, state.desiredOpening + 0.55 * dt);
+    }
+    if (state.keys.ArrowDown || state.keys.KeyS) {
+      state.desiredOpening = Math.max(0.08, state.desiredOpening - 0.55 * dt);
+    }
+    if (state.keys.ArrowLeft || state.keys.KeyA) {
+      state.apertureAngle -= 1.2 * dt;
+    }
+    if (state.keys.ArrowRight || state.keys.KeyD) {
+      state.apertureAngle += 1.2 * dt;
+    }
+
+    const smooth = Math.min(1, dt * 10);
+    state.apertureOpening += (state.desiredOpening - state.apertureOpening) * smooth;
+    state.apertureAligned = Math.abs(state.apertureOpening - stage.targetOpening) <= 0.06;
 
     for (const m of this.motes) {
       m.y -= m.speedY * dt;
@@ -348,32 +380,60 @@ class GranaryScene {
     const cx = CONFIG.APERTURE.centerX;
     const cy = CONFIG.APERTURE.centerY;
     const r = CONFIG.APERTURE.outerRadius;
+    const stage = STAGES[state.currentStageId];
+    const innerR = r * state.apertureOpening * 0.78;
+    const targetR = r * stage.targetOpening * 0.78;
 
     ctx.save();
     ctx.translate(cx, cy);
+
+    // Target opening guide ring
+    ctx.strokeStyle = state.apertureAligned ? "#7ee8fa" : "rgba(229, 154, 60, 0.45)";
+    ctx.lineWidth = state.apertureAligned ? 2.5 : 1.5;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, targetR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.save();
     ctx.rotate(state.apertureAngle);
 
-    ctx.strokeStyle = CONFIG.PALETTE.brass;
-    ctx.lineWidth = 3;
+    // Outer brass housing
+    ctx.strokeStyle = state.apertureAligned ? "#7ee8fa" : CONFIG.PALETTE.brass;
+    ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
 
+    // Iris shutter blades
     const blades = CONFIG.APERTURE.bladeCount;
-    ctx.strokeStyle = CONFIG.PALETTE.brassDim;
-    ctx.lineWidth = 2;
     for (let i = 0; i < blades; i += 1) {
-      const a = (i * Math.PI * 2) / blades;
+      const a1 = (i * Math.PI * 2) / blades;
+      const a2 = a1 + (Math.PI * 2) / blades;
+      ctx.fillStyle = "rgba(46, 33, 22, 0.86)";
+      ctx.strokeStyle = CONFIG.PALETTE.brassDim;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      ctx.lineTo(Math.cos(a + 0.65) * (r * 0.45), Math.sin(a + 0.65) * (r * 0.45));
+      ctx.moveTo(Math.cos(a1) * r, Math.sin(a1) * r);
+      ctx.lineTo(Math.cos(a2) * r, Math.sin(a2) * r);
+      ctx.lineTo(Math.cos(a2 + 0.35) * innerR, Math.sin(a2 + 0.35) * innerR);
+      ctx.lineTo(Math.cos(a1 + 0.35) * innerR, Math.sin(a1 + 0.35) * innerR);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
     }
+    ctx.restore();
 
-    ctx.fillStyle = CONFIG.PALETTE.amber;
-    ctx.beginPath();
-    ctx.arc(0, 0, 12, 0, Math.PI * 2);
-    ctx.fill();
+    // Aperture opening readout
+    ctx.fillStyle = state.apertureAligned ? "#7ee8fa" : CONFIG.PALETTE.wheat;
+    ctx.font = "13px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      `Aperture: ${Math.round(state.apertureOpening * 100)}% / Target: ${Math.round(stage.targetOpening * 100)}%  (W/S or Drag)`,
+      0,
+      r + 28
+    );
 
     ctx.restore();
   }
